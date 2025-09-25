@@ -27,6 +27,11 @@
 /* Private typedef -----------------------------------------------------------*/
 /* USER CODE BEGIN PTD */
 
+typedef enum {
+    APP_STATE_WAKE,
+    APP_STATE_SLEEP
+} AppState_t;
+
 /* USER CODE END PTD */
 
 /* Private define ------------------------------------------------------------*/
@@ -48,6 +53,8 @@ UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
 
+volatile AppState_t g_app_state = APP_STATE_WAKE; // Start in WAKE state
+
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -57,6 +64,9 @@ static void MX_I2C1_Init(void);
 static void MX_RTC_Init(void);
 static void MX_USART2_UART_Init(void);
 /* USER CODE BEGIN PFP */
+
+void handle_wake_state(void);
+void handle_sleep_state(void);
 
 /* USER CODE END PFP */
 
@@ -108,6 +118,11 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+	  if (g_app_state == APP_STATE_WAKE) {
+		  handle_wake_state();
+	  } else {
+		  handle_sleep_state();
+	  }
   }
   /* USER CODE END 3 */
 }
@@ -342,6 +357,16 @@ static void MX_GPIO_Init(void)
 }
 
 /* USER CODE BEGIN 4 */
+
+void handle_wake_state(void) {
+    // TODO: Implement wake logic (blink LED, print data, etc.)
+    HAL_GPIO_TogglePin(LED_GREEN_GPIO_Port, LED_GREEN_Pin);
+    HAL_Delay(100); // Temporary blink for now
+}
+
+void handle_sleep_state(void) {
+    // TODO: Implement sleep transition logic
+}
 
 /* USER CODE END 4 */
 
