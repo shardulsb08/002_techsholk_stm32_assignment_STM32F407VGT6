@@ -442,11 +442,18 @@ void handle_sleep_state(void) {
         Error_Handler();
     }
 
-    // 4. Enter a low-power STOP mode. The program will pause here.
+    // 4. Suspend the SysTick interrupt to prevent it from interfering with sleep mode entry
+    HAL_SuspendTick();
+
+    // 5. Enter a low-power STOP mode. The program will pause here.
     HAL_PWR_EnterSTOPMode(PWR_LOWPOWERREGULATOR_ON, PWR_STOPENTRY_WFI);
 
     // --- EXECUTION RESUMES HERE AFTER WAKEUP ---
     // The wakeup interrupt (see step 4) will have already changed the state back to APP_STATE_WAKE.
+
+    // 6. Resume the SysTick interrupt
+    HAL_ResumeTick();
+
     // We also need to re-initialize the system clock after waking from STOP mode.
     SystemClock_Config();
 }
