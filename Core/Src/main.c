@@ -36,6 +36,10 @@ typedef enum {
     APP_STATE_SLEEP
 } AppState_t;
 
+#define DEFAULT_INTERVAL_S      (10) // 10 seconds
+#define AWAKE_INTERVAL_MS       (DEFAULT_INTERVAL_S * 1000)
+#define SLEEP_INTERVAL_S        (DEFAULT_INTERVAL_S)
+
 /* USER CODE END PTD */
 
 /* Private define ------------------------------------------------------------*/
@@ -64,6 +68,9 @@ uint32_t g_wake_count = 0;
 uint8_t g_has_woken_up = 1; // Start at 1 to print on first boot
 
 volatile AppState_t g_app_state = APP_STATE_WAKE; // Start in WAKE state
+
+// Tick counter for timing the wake period
+uint32_t g_wake_entry_tick = 0;
 
 /* USER CODE END PV */
 
@@ -391,33 +398,68 @@ void app_log(const char *fmt, ...) {
 void handle_wake_state(void) {
     // This block runs only ONCE when the state first changes to WAKE
     if (g_has_woken_up) {
-        // Increment the wake counter
         g_wake_count++;
 
-        // Get the current time and date from the RTC
         RTC_TimeTypeDef sTime = {0};
         RTC_DateTypeDef sDate = {0};
         HAL_RTC_GetTime(&hrtc, &sTime, RTC_FORMAT_BCD);
         HAL_RTC_GetDate(&hrtc, &sDate, RTC_FORMAT_BCD);
 
-        // Print all our messages
         app_log("--- WAKE ---\r\n");
         app_log("Hello! Current time: %02x:%02x:%02x\r\n", sTime.Hours, sTime.Minutes, sTime.Seconds);
         app_log("Wake Count: %lu\r\n", g_wake_count);
 
         // TODO: Read and print MPU6050 data here
 
-        // Clear the flag so this block doesn't run again until the next sleep/wake cycle
         g_has_woken_up = 0;
+        // Record the time we entered the wake state
+        g_wake_entry_tick = HAL_GetTick();
     }
 
     // This part runs continuously while in the WAKE state
     HAL_GPIO_TogglePin(LED_GREEN_GPIO_Port, LED_GREEN_Pin);
     HAL_Delay(100);
+
+    // Check if we've been awake for long enough
+    if (HAL_GetTick() - g_wake_entry_tick > AWAKE_INTERVAL_MS) {
+        app_log("Auto-sleeping...\r\n\r\n");
+        g_app_state = APP_STATE_SLEEP; // Transition to sleep
+    }
 }
 
 void handle_sleep_state(void) {
-    // TODO: Implement sleep transition logic
+    // 1. Turn the LED off to conserve power
+    HAL_GPIO_WritePin(LED_GREEN_GPIO_Port, LED_GREEN_Pin, GPIO_PIN_RESET);
+
+    // 2. Set the flag so that when we wake, the printout happens again
+    g_has_woken_up = 1;
+
+    // 3. Set the RTC WakeUp timer to fire in SLEEP_INTERVAL_S seconds
+    // The wakeup clock is LSE (32768 Hz) divided by 16 = 2048 Hz.
+    // So, the counter value is sleep_seconds * 2048.
+    if (HAL_RTCEx_SetWakeUpTimer_IT(&hrtc, SLEEP_INTERVAL_S * 2048, RTC_WAKEUPCLOCK_RTCCLK_DIV16) != HAL_OK)
+    {
+        Error_Handler();
+    }
+
+    // 4. Enter a low-power STOP mode. The program will pause here.
+    HAL_PWR_EnterSTOPMode(PWR_LOWPOWERREGULATOR_ON, PWR_STOPENTRY_WFI);
+
+    // --- EXECUTION RESUMES HERE AFTER WAKEUP ---
+    // The wakeup interrupt (see step 4) will have already changed the state back to APP_STATE_WAKE.
+    // We also need to re-initialize the system clock after waking from STOP mode.
+    SystemClock_Config();
+}
+
+/**
+  * @brief  RTC Wake-up Timer Event callback.
+  * @param  hrtc: RTC handle
+  * @retval None
+  */
+void HAL_RTCEx_WakeUpTimerEventCallback(RTC_HandleTypeDef *hrtc)
+{
+  // This is called from an interrupt. Change the state back to WAKE.
+  g_app_state = APP_STATE_WAKE;
 }
 
 /* USER CODE END 4 */
