@@ -22,6 +22,10 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 
+#include <stdio.h>
+#include <string.h>
+#include <stdarg.h>
+
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -52,6 +56,12 @@ RTC_HandleTypeDef hrtc;
 UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
+
+// We will make this persistent later. For now, it's just a variable.
+uint32_t g_wake_count = 0;
+
+// Flag to ensure we only print wake messages once per cycle
+uint8_t g_has_woken_up = 1; // Start at 1 to print on first boot
 
 volatile AppState_t g_app_state = APP_STATE_WAKE; // Start in WAKE state
 
@@ -358,10 +368,52 @@ static void MX_GPIO_Init(void)
 
 /* USER CODE BEGIN 4 */
 
+// Buffer for our log messages
+char log_buffer[256];
+
+/**
+ * @brief  Prints a formatted string to the UART.
+ * @param  fmt: format string
+ * @param  ...: arguments
+ * @retval None
+ */
+void app_log(const char *fmt, ...) {
+    va_list args;
+    va_start(args, fmt);
+    int len = vsnprintf(log_buffer, sizeof(log_buffer), fmt, args);
+    va_end(args);
+
+    if (len > 0) {
+        HAL_UART_Transmit(&huart2, (uint8_t*)log_buffer, len, 100);
+    }
+}
+
 void handle_wake_state(void) {
-    // TODO: Implement wake logic (blink LED, print data, etc.)
+    // This block runs only ONCE when the state first changes to WAKE
+    if (g_has_woken_up) {
+        // Increment the wake counter
+        g_wake_count++;
+
+        // Get the current time and date from the RTC
+        RTC_TimeTypeDef sTime = {0};
+        RTC_DateTypeDef sDate = {0};
+        HAL_RTC_GetTime(&hrtc, &sTime, RTC_FORMAT_BCD);
+        HAL_RTC_GetDate(&hrtc, &sDate, RTC_FORMAT_BCD);
+
+        // Print all our messages
+        app_log("--- WAKE ---\r\n");
+        app_log("Hello! Current time: %02x:%02x:%02x\r\n", sTime.Hours, sTime.Minutes, sTime.Seconds);
+        app_log("Wake Count: %lu\r\n", g_wake_count);
+
+        // TODO: Read and print MPU6050 data here
+
+        // Clear the flag so this block doesn't run again until the next sleep/wake cycle
+        g_has_woken_up = 0;
+    }
+
+    // This part runs continuously while in the WAKE state
     HAL_GPIO_TogglePin(LED_GREEN_GPIO_Port, LED_GREEN_Pin);
-    HAL_Delay(100); // Temporary blink for now
+    HAL_Delay(100);
 }
 
 void handle_sleep_state(void) {
