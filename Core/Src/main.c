@@ -421,34 +421,45 @@ void handle_wake_state(void) {
 }
 
 void handle_sleep_state(void) {
-    // 1. Turn the LED off to conserve power
+    app_log("DEBUG: Entered sleep handler.\r\n");
+
+    // 1. Turn the LED off
     HAL_GPIO_WritePin(LED_GREEN_GPIO_Port, LED_GREEN_Pin, GPIO_PIN_RESET);
 
-    // 2. Set the flag so that when we wake, the printout happens again
+    // 2. Set the flag for the next wake
     g_has_woken_up = 1;
 
-    // 3. Set the RTC WakeUp timer to fire in SLEEP_INTERVAL_S seconds
-    // The wakeup clock is LSE (32768 Hz) divided by 16 = 2048 Hz.
-    // So, the counter value is sleep_seconds * 2048.
-    if (HAL_RTCEx_SetWakeUpTimer_IT(&hrtc, SLEEP_INTERVAL_S * 2048, RTC_WAKEUPCLOCK_RTCCLK_DIV16) != HAL_OK)
-    {
-        Error_Handler();
-    }
+    // --- WORKAROUND IMPLEMENTATION ---
+    app_log("DEBUG: Entering simulated sleep for %d seconds...\r\n\r\n", SLEEP_INTERVAL_S);
+    
+    // Replace the real sleep mode with a simple delay for emulation purposes.
+    HAL_Delay(SLEEP_INTERVAL_S * 1000); 
 
-    // 4. Suspend the SysTick interrupt to prevent it from interfering with sleep mode entry
+    // Manually transition back to WAKE state since the RTC callback won't be used.
+    g_app_state = APP_STATE_WAKE;
+    
+    // --- ORIGINAL CODE FOR REAL HARDWARE (Commented out) ---
+    /*
+    // 3. Set the RTC WakeUp timer
+    HAL_StatusTypeDef rtc_status = HAL_RTCEx_SetWakeUpTimer_IT(&hrtc, SLEEP_INTERVAL_S * 2048, RTC_WAKEUPCLOCK_RTCCLK_DIV16);
+    app_log("DEBUG: RTC SetWakeUpTimer status: %d (0 is OK)\r\n", rtc_status);
+
+    // 4. Suspend the SysTick interrupt
     HAL_SuspendTick();
 
-    // 5. Enter a low-power STOP mode. The program will pause here.
+    app_log("DEBUG: Entering STOP mode now...\r\n");
+    
+    // 5. Enter a low-power STOP mode.
     HAL_PWR_EnterSTOPMode(PWR_LOWPOWERREGULATOR_ON, PWR_STOPENTRY_WFI);
 
     // --- EXECUTION RESUMES HERE AFTER WAKEUP ---
-    // The wakeup interrupt (see step 4) will have already changed the state back to APP_STATE_WAKE.
-
+    
     // 6. Resume the SysTick interrupt
     HAL_ResumeTick();
 
-    // We also need to re-initialize the system clock after waking from STOP mode.
+    // 7. Re-initialize the system clock after waking from STOP mode.
     SystemClock_Config();
+    */
 }
 
 /**
